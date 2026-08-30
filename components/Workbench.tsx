@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
 import { fmtMoney, toDecimal } from "@/lib/recon/decimal";
@@ -371,6 +372,13 @@ function Header({
         <span className="num hidden text-[12px] text-white/55 sm:inline">
           {kase.pos.length} POS · {kase.settlement.length} settlement
         </span>
+
+        <Link
+          href="/splits"
+          className="hidden text-[12px] text-white/55 underline-offset-2 hover:text-white hover:underline lg:inline"
+        >
+          Split settlements
+        </Link>
 
         <span className="ml-auto flex shrink-0 items-center gap-2">
           <span className="num hidden text-[12px] text-white/55 md:inline">
