@@ -46,6 +46,27 @@ export const TIME_CUTOFF_H = 12.0;
 
 export const MAX_CANDIDATES = 5; // keep the review panel bounded
 
+/**
+ * Deterministic total order for candidate edges.
+ *
+ * 92% of edges tie on score (most are exactly 1.0), so sorting on score alone
+ * leaves the winner to whatever order the records happened to load in — and the
+ * ties are precisely the duplicate twins we must not resolve by chance. Both
+ * Python's `sorted` and JS's `Array.sort` are stable only with respect to their
+ * own input, which is not a guarantee that survives a different loader.
+ */
+function byScoreThen(...tiebreak: Array<(c: Candidate) => string>) {
+  return (a: Candidate, b: Candidate): number => {
+    if (a.score !== b.score) return b.score - a.score;
+    for (const k of tiebreak) {
+      const x = k(a);
+      const y = k(b);
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    return 0;
+  };
+}
+
 export function totalScore(s: Signals): number {
   return s.reference * WEIGHTS.reference + s.amount * WEIGHTS.amount + s.time * WEIGHTS.time;
 }
@@ -169,7 +190,7 @@ export function generateCandidates(
         reasons: explain(sig, feeRes, timeRes, dd),
       });
     }
-    scored.sort((a, b) => b.score - a.score);
+    scored.sort(byScoreThen((c) => c.stl_id));
     cands.set(p.id, scored.slice(0, MAX_CANDIDATES));
   }
   return cands;
@@ -190,7 +211,7 @@ export function assign(cands: Map<string, Candidate[]>): {
 } {
   const edges: Candidate[] = [];
   for (const lst of cands.values()) edges.push(...lst);
-  edges.sort((a, b) => b.score - a.score);
+  edges.sort(byScoreThen((c) => c.pos_id, (c) => c.stl_id));
 
   const takenP = new Set<string>();
   const takenS = new Set<string>();
@@ -251,7 +272,7 @@ export function reconcile(kase: Case): ReconResult {
       else bestByStl.set(c.stl_id, [c]);
     }
   }
-  for (const lst of bestByStl.values()) lst.sort((a, b) => b.score - a.score);
+  for (const lst of bestByStl.values()) lst.sort(byScoreThen((c) => c.pos_id));
 
   const { accepted } = assign(cands);
 

@@ -188,7 +188,10 @@ def generate_candidates(pos, settlement, pattern: Pattern):
                     reasons=explain(sig, fee_res, time_res, dd),
                 )
             )
-        scored.sort(key=lambda c: -c.score)
+        # Deterministic total order. 92% of edges tie on score (most are exactly
+        # 1.0), so score alone leaves the winner to input order -- and the ties
+        # are precisely the duplicate twins we must not resolve by chance.
+        scored.sort(key=lambda c: (-c.score, c.stl_id))
         cands[p["id"]] = scored[:MAX_CANDIDATES]
     return cands
 
@@ -202,7 +205,8 @@ def assign(cands, pos, settlement):
     wins. Losers fall through to review rather than being deleted.
     """
     edges = sorted(
-        (c for lst in cands.values() for c in lst), key=lambda c: -c.score
+        (c for lst in cands.values() for c in lst),
+        key=lambda c: (-c.score, c.pos_id, c.stl_id),
     )
     taken_p, taken_s = set(), set()
     accepted = []
@@ -245,7 +249,7 @@ def reconcile(case) -> dict:
         for c in lst:
             best_by_stl[c.stl_id].append(c)
     for k in best_by_stl:
-        best_by_stl[k].sort(key=lambda c: -c.score)
+        best_by_stl[k].sort(key=lambda c: (-c.score, c.pos_id))
 
     accepted, taken_p, taken_s = assign(cands, pos, stl)
 

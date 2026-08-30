@@ -1,26 +1,82 @@
 @import "tailwindcss";
 
+/*
+  Reconcile — a working instrument, not a landing page.
+
+  The palette is taken from the subject's own materials: the cool grey-blue of a
+  bank settlement printout, blue-black ledger ink, and three stamp colours that
+  carry the only distinction this tool exists to make — settled, uncertain, open.
+  Colour is never decorative here; a hue always means a band.
+*/
+@theme {
+  --color-paper: #e9edf0;
+  --color-surface: #ffffff;
+  --color-sunk: #f3f6f8;
+  --color-ink: #0e1519;
+  --color-ink-2: #46585f;
+  --color-ink-3: #7d8f98;
+  --color-rule: #ccd6dc;
+  --color-rule-soft: #e2e9ed;
+
+  /* Band semantics. Boldness lives here and nowhere else. */
+  --color-settled: #0b6b58;
+  --color-settled-soft: #dcece8;
+  --color-review: #a1550a;
+  --color-review-soft: #f6e9d8;
+  --color-open: #8b2b3a;
+  --color-open-soft: #f4e0e3;
+
+  --color-accent: #17479e;
+  --color-accent-soft: #e0e8f7;
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", monospace;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-paper);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv05" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Money is the subject. Every figure is tabular, right-aligned, 2dp. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 1;
+  letter-spacing: -0.01em;
+}
+
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+/* Visible focus everywhere, on paper and on band-coloured blocks alike. */
+:where(a, button, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
