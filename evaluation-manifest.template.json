@@ -2,7 +2,7 @@
   "team_id": "LSH26-T037",
   "problem_id": "P07",
   "repository_name": "lsh26-t037-po7",
-  "live_url": "http://localhost:3000",
+  "live_url": "https://lsh26-t037-po7.vercel.app/",
   "demo_video_url_optional": "",
   "event_start_code": "LSH26-8490-C900",
   "repository_created_before_release": false,
