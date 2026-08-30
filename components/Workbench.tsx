@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
-import { fmtMoney, toDecimal } from "@/lib/recon/decimal";
+import { ZERO, fmtMoney, toDecimal } from "@/lib/recon/decimal";
 import { reconcile } from "@/lib/recon/engine";
 import { feePct, findAnchors } from "@/lib/recon/patterns";
 import { tracePair, traceUnmatched } from "@/lib/recon/provenance";
@@ -18,10 +18,10 @@ import {
 } from "@/lib/recon/summary";
 import type { Case, Candidate, TraceNode } from "@/lib/recon/types";
 import { EndOfDayPanel } from "./EndOfDay";
-import { MatchedRow, ReviewRow, UnmatchedRow } from "./Rows";
+import { MatchedRow, ReviewCard, UnmatchedRow, type ReviewGroupId } from "./Rows";
 import { TraceRoot } from "./TraceTree";
 import { decisionReducer, emptyLog } from "./reducer";
-import { Money, SignalBar } from "./primitives";
+import { Money } from "./primitives";
 
 type TabId = "matched" | "review" | "unmatched";
 
@@ -254,7 +254,7 @@ export function Workbench({
               />
             )}
             {tab === "review" && (
-              <ReviewPanel
+              <GroupedReviewPanel
                 st={st}
                 review={review}
                 onAccept={(c) => dispatch({ type: "accept", pos: c.pos_id, stl: c.stl_id })}
@@ -309,8 +309,8 @@ export function Workbench({
               <div className="sticky top-[7.5rem] xl:top-[3.5rem] border border-dashed border-rule bg-sunk px-3 py-4">
                 <p className="eyebrow text-ink-3">Evidence</p>
                 <p className="mt-1 text-[13px] leading-snug text-ink-2">
-                  Choose <span className="font-semibold text-ink">Trace</span> on any row to see why
-                  the engine paired it — down to the raw fields and the invoices that measured this
+                  Choose <span className="font-semibold text-ink">Evidence</span> on any row to see why
+                  it was paired — down to the raw fields and the invoices that measured this
                   day&rsquo;s fee.
                 </p>
               </div>
@@ -456,11 +456,11 @@ function PatternBanner({
       <p className="min-w-0 flex-1 text-[13px] leading-snug text-ink">
         <span className="eyebrow mr-2 bg-accent px-[5px] py-[2px] text-white">Measured</span>
         A fee of <strong className="num font-semibold">{pct.toFixed(2)}%</strong> and a time shift of{" "}
-        <strong className="num font-semibold">{pattern.offset_hours}h</strong>, agreed by{" "}
+        <strong className="num font-semibold">{pattern.offset_hours}h</strong>, inferred from{" "}
         <strong className="num font-semibold">
           {pattern.fee_support} of {pattern.anchors}
         </strong>{" "}
-        anchor pairs. Nothing was configured — the engine read it off this day&rsquo;s own data.
+        invoice pairs. This pattern was derived automatically from this day&rsquo;s data.
       </p>
       {suggestions > 0 ? (
         <button
@@ -563,7 +563,49 @@ function MatchedPanel({
   );
 }
 
-function ReviewPanel({
+// -- review grouping -------------------------------------------------------
+
+const GROUP_ORDER: ReviewGroupId[] = [
+  "indistinguishable",
+  "mistyped_ref",
+  "signals_disagree",
+];
+
+const GROUP_HEADING: Record<
+  ReviewGroupId,
+  { heading: string; subtitle: string; eyebrow: string; bg: string }
+> = {
+  indistinguishable: {
+    heading: "Indistinguishable records",
+    subtitle:
+      "A close alternative exists on one or both sides. The evidence is strong, but the records are too similar to choose between.",
+    eyebrow: "text-review",
+    bg: "bg-review-soft",
+  },
+  mistyped_ref: {
+    heading: "Reference appears mistyped",
+    subtitle:
+      "Amount and time agree exactly, but the reference has one or more differing digits. Verify before accepting.",
+    eyebrow: "text-accent",
+    bg: "bg-accent-soft",
+  },
+  signals_disagree: {
+    heading: "Signals disagree",
+    subtitle: "The evidence is mixed. Some signals point to a match, others do not.",
+    eyebrow: "text-ink-3",
+    bg: "bg-sunk",
+  },
+};
+
+function classifyReview(c: Candidate): ReviewGroupId {
+  const held = c.reasons.find((r) => r.startsWith("held for review:"));
+  if (!held) return "signals_disagree";
+  if (held.includes("mistyped")) return "mistyped_ref";
+  if (held.includes("close alternative")) return "indistinguishable";
+  return "signals_disagree";
+}
+
+function GroupedReviewPanel({
   st,
   review,
   onAccept,
@@ -584,31 +626,96 @@ function ReviewPanel({
       />
     );
   }
+
+  const bestByStl = new Map<string, Candidate[]>();
+  for (const lst of st.candidates.values()) {
+    for (const cand of lst) {
+      const cur = bestByStl.get(cand.stl_id);
+      if (cur) cur.push(cand);
+      else bestByStl.set(cand.stl_id, [cand]);
+    }
+  }
+
+  const CONTEST_MARGIN = 0.08;
+  function getRival(c: Candidate): Candidate | undefined {
+    if (c.score < 0.5) return undefined; // only makes sense for confident/review bands
+    
+    // 1. Same POS, different STL (POS-side contest)
+    const own = st.candidates.get(c.pos_id) ?? [];
+    if (own.length > 1 && c.score - own[1].score < CONTEST_MARGIN) {
+      return own[1];
+    }
+    
+    // 2. Different POS, same STL (STL-side contest)
+    for (const alt of bestByStl.get(c.stl_id) ?? []) {
+      if (alt.pos_id !== c.pos_id && c.score - alt.score < CONTEST_MARGIN) {
+        return alt;
+      }
+    }
+    return undefined;
+  }
+
+  const buckets: Record<ReviewGroupId, Candidate[]> = {
+    indistinguishable: [],
+    mistyped_ref: [],
+    signals_disagree: [],
+  };
+  for (const c of review) buckets[classifyReview(c)].push(c);
+
+  const groups = GROUP_ORDER.filter((id) => buckets[id].length > 0).map((id) => {
+    let posTotal = ZERO;
+    let stlTotal = ZERO;
+    for (const c of buckets[id]) {
+      posTotal = posTotal.plus(toDecimal(st.pos_by_id.get(c.pos_id)!.amount_bdt));
+      stlTotal = stlTotal.plus(toDecimal(st.stl_by_id.get(c.stl_id)!.amount_bdt));
+    }
+    return { id, items: buckets[id], posTotal, stlTotal };
+  });
+
   return (
-    <table className="rows text-[13px]">
-      <PanelHead
-        columns={[
-          ["POS record", "left"],
-          ["Gross", "right"],
-          ["Settlement record", "left"],
-          ["Net", "right"],
-          ["Delta", "right"],
-          ["Signals · score", "left"],
-          ["", "right"],
-        ]}
-      />
-      {review.map((c) => (
-        <ReviewRow
-          key={`${c.pos_id}-${c.stl_id}`}
-          c={c}
-          pos={st.pos_by_id.get(c.pos_id)!}
-          stl={st.stl_by_id.get(c.stl_id)!}
-          onAccept={() => onAccept(c)}
-          onReject={() => onReject(c)}
-          onTrace={() => onTrace(c)}
-        />
-      ))}
-    </table>
+    <div>
+      {groups.map((g) => {
+        const meta = GROUP_HEADING[g.id];
+        return (
+          <div key={g.id} className="border-b-2 border-rule last:border-b-0">
+            <div className={`${meta.bg} px-3 py-2 border-b border-rule-soft`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className={`text-[14px] font-semibold ${meta.eyebrow}`}>{meta.heading}</h3>
+                <span className={`num text-[18px] font-semibold ${meta.eyebrow}`}>
+                  {g.items.length}
+                </span>
+              </div>
+              <p className="mt-[2px] max-w-[72ch] text-[12px] leading-snug text-ink-2">
+                {meta.subtitle}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                <Figure label="POS gross" value={g.posTotal} />
+                <Figure label="Settled net" value={g.stlTotal} />
+                <Figure label="Delta" value={g.posTotal.minus(g.stlTotal)} emphasis />
+              </div>
+            </div>
+            {g.items.map((c) => {
+              const rival = getRival(c);
+              return (
+                <ReviewCard
+                  key={`${c.pos_id}-${c.stl_id}`}
+                  c={c}
+                  group={g.id}
+                  pos={st.pos_by_id.get(c.pos_id)!}
+                  stl={st.stl_by_id.get(c.stl_id)!}
+                  rival={rival}
+                  rivalPos={rival ? st.pos_by_id.get(rival.pos_id)! : undefined}
+                  rivalStl={rival ? st.stl_by_id.get(rival.stl_id)! : undefined}
+                  onAccept={(cand) => onAccept(cand || c)}
+                  onReject={() => onReject(c)}
+                  onTrace={(cand) => onTrace(cand || c)}
+                />
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -726,4 +833,3 @@ function Empty({
   );
 }
 
-export { SignalBar };

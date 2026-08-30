@@ -123,3 +123,18 @@ export function RefDiff({ value, against }: { value: string; against: string }) 
 export function timeOf(iso: string) {
   return iso.replace("T", " ").slice(0, 16);
 }
+
+/** One signal explanation line with a status glyph: ✓ strong, ⚠ partial, ✗ weak. */
+export function SignalLine({ value, reason }: { value: number; reason?: string }) {
+  const glyph = value >= 0.99 ? "✓" : value >= 0.5 ? "⚠" : "✗";
+  const color = value >= 0.99 ? "text-settled" : value >= 0.5 ? "text-review" : "text-open";
+  const text = reason ? reason.replace(/^./, (ch) => ch.toUpperCase()) : "";
+  return (
+    <div className="flex items-start gap-2 text-[13px] leading-snug">
+      <span className={`${color} font-semibold shrink-0 w-4 text-center`} aria-hidden>
+        {glyph}
+      </span>
+      <span className="text-ink-2">{text}</span>
+    </div>
+  );
+}
