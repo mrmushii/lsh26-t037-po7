@@ -12,4 +12,4 @@ none
 
 ## Declaration
 
-This file was added in the first event-work commit. The team will preserve the repository history until results are announced.
+This file was added in the first event-work commit. The team will preserve the repository history until results are announced.  
