@@ -17,7 +17,7 @@ export function TraceTree({
   pattern,
   anchors,
   depth = 0,
-  defaultOpen = 2,
+  defaultOpen = 3,
 }: {
   node: TraceNode;
   pattern: Pattern;
