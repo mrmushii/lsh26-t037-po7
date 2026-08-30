@@ -1,15 +1,31 @@
 # Reconcile — POS against settlement (P07)
 
-A working instrument for the accountant who currently does this by eye: two
-reports for one business day, banded into what is settled, what needs a human,
-and what is left over — with the evidence behind every pairing reachable in a
-click.
+## What the project does
+A working instrument for the accountant who currently reconciles Point of Sale (POS) invoices against settlement records by eye. It processes two daily reports and bands them into three categories: what is settled confidently, what requires human review (e.g., duplicates, mistyped references, indistinguishable candidates), and what is left over. Crucially, it is an "evidence system" — the rationale behind every pairing is reachable in a single click, empowering the accountant to trust the automation rather than relying on a black-box confidence score.
 
+## How to run the project
 ```bash
 npm install
-npm run verify      # parity + shuffle + structural quality gates
-npm run dev         # http://localhost:3000 → /reconcile/PUB-01
+npm run dev         # Starts the application at http://localhost:3000
 ```
+Once running, navigate to `http://localhost:3000/reconcile/PUB-01` to view the first of the 25 provided cases.
+
+You can also run our automated verification gates:
+```bash
+npm run verify      # Runs parity + shuffle + structural quality gates against the Python oracle
+```
+
+## Which parts, services, or features are mocked
+- **Backend & Database:** There is no separate backend service or database. The reconciliation engine is a pure TypeScript port that runs entirely within the Next.js application, processing data in-memory. State is kept purely in React.
+- **Authentication:** There is no user login or role-based access control.
+- **Data Ingestion:** File upload functionality is mocked. The application routes (e.g. `/reconcile/PUB-01`) directly load the 25 provided cases from the bundled `P07_reconciliation_public.json` dataset.
+- **One-to-many (Splits):** Because the provided dataset contains zero split settlements (bounded subset-sum returns zero hits in all 25 cases), the `/splits` page runs on a generated mock dataset to demonstrate the feature.
+
+## What the team would build next with more time
+- **Real-time Data Ingestion:** Implementing a file upload pipeline to accept and parse raw CSV/Excel bank statements and POS exports.
+- **Persistent Audit Log:** Moving the local `decisions` state into a real database to track exactly which accountant confirmed a pairing and when, providing a true enterprise audit trail.
+- **Multi-day Reconciliation:** Allowing unmatched records from Monday to seamlessly roll over and be reconciled against Tuesday's settlement file.
+- **Multi-tier Fee Inference:** Expanding the engine to detect varying fee tiers (e.g., different rates for different card types) rather than assuming a single modal fee for the entire day.
 
 ## How it decides
 
